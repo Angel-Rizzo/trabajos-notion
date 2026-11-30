@@ -11,6 +11,7 @@ const headers = {
 
 const app = express();
 app.use(express.json());
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
 app.use(express.static('public'));
 
 // Clave compartida simple para el equipo

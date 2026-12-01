@@ -5,179 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Registro de trabajos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%9B%A0%EF%B8%8F%3C/text%3E%3C/svg%3E">
-<style>
-  :root{--bg:#eef1f4;--card:#fff;--ink:#1b2733;--mute:#5d6b79;--line:#cfd7de;--accent:#f0b429;--ok:#1f7a4d;--err:#b3261e}
-  @media (prefers-color-scheme:dark){:root{--bg:#141b22;--card:#1d2731;--ink:#e8edf2;--mute:#92a1af;--line:#33414e}}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-  main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
-  h1{font-size:1.5rem;margin:8px 0 18px}
-  h2{font-size:1.05rem;margin:32px 0 10px}
-  [hidden]{display:none!important}
-  .panel{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--accent);border-radius:6px}
-  .toggle{width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:none;color:var(--ink);font-size:1.05rem;border-radius:6px}
-  .chev{transition:transform .2s}
-  .toggle[aria-expanded="false"] .chev{transform:rotate(-90deg)}
-  form{padding:4px 18px 18px;display:grid;gap:14px}
-  label{display:grid;gap:5px;font-weight:600;font-size:.92rem}
-  input,select,textarea{font:inherit;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
-  input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
-  label.check{display:flex;gap:8px;align-items:center}
-  button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:4px;background:var(--accent);color:#1b2733;cursor:pointer}
-  button:disabled{opacity:.6}
-  #msg{min-height:1.4em;font-size:.92rem}
-  .ok{color:var(--ok)}.err{color:var(--err)}
-  .hint{font-weight:400;color:var(--mute);min-height:1.2em}
-  .job{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;margin-bottom:12px}
-  .job-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-  .job-head h3{margin:0;font-size:1.1rem}
-  .job-head a{color:var(--mute);font-size:.82rem;white-space:nowrap}
-  .bar{margin:10px 0 2px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
-  .bar i{display:block;height:100%;background:var(--accent)}
-  .bar-label{font-size:.82rem;color:var(--mute)}
-  .rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin:12px 0 0}
-  .rows div{min-width:0}
-  .rows dt{font-size:.75rem;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
-  .rows dd{margin:0;overflow-wrap:anywhere}
-  .note{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
-  .note small{display:block;font-size:.75rem;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
-  dialog{border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-</style>
+<link rel="stylesheet" href="/css/styles.css">
 </head>
 <body>
 <main>
-  <h1>Trabajos</h1>
-  <section class="panel">
-    <button type="button" class="toggle" id="toggle" aria-expanded="true" aria-controls="form">
-      <span>Registrar trabajo</span><span class="chev" aria-hidden="true">▾</span>
-    </button>
-    <form id="form"></form>
+  <p id="boot">Cargando…</p>
+
+  <section id="login-view" hidden>
+    <h1>Trabajos</h1>
+    <p>Iniciá sesión con tu cuenta de Google para continuar.</p>
+    <div id="g-btn"></div>
+    <p id="login-msg" class="err" role="alert"></p>
   </section>
-  <div id="msg" role="status"></div>
-  <h2>Últimos trabajos</h2>
-  <div id="list"></div>
+
+  <div id="app-view" hidden>
+    <header class="top">
+      <h1>Trabajos</h1>
+      <div class="user"><span id="user-name"></span><button type="button" class="ghost" id="logout">Salir</button></div>
+    </header>
+
+    <section class="panel">
+      <button type="button" class="toggle" id="toggle" aria-expanded="true" aria-controls="form">
+        <span>Registrar trabajo</span><span class="chev" aria-hidden="true">▾</span>
+      </button>
+      <form id="form"></form>
+    </section>
+    <div id="msg" role="status"></div>
+
+    <h2>Últimos trabajos</h2>
+    <div id="list"></div>
+  </div>
 </main>
-<script>
-const $ = s => document.querySelector(s);
-let fields = [];
-
-async function api(path, opts = {}) {
-  let pass = localStorage.getItem('pass') || '';
-  const go = () => fetch('/api' + path, { ...opts,
-    headers: { 'Content-Type': 'application/json', 'x-app-password': pass } });
-  let r = await go();
-  if (r.status === 401) {
-    pass = prompt('Clave del equipo') || '';
-    r = await go();
-    if (r.ok) localStorage.setItem('pass', pass);
-  }
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'Error inesperado');
-  return data;
-}
-
-function buildForm() {
-  $('#form').innerHTML = fields.map(f => {
-    const req = f.required ? 'required' : '';
-    if (f.input === 'textarea') return `<label>${f.label}<textarea name="${f.key}" rows="3" ${req}></textarea></label>`;
-    if (f.input === 'select') return `<label>${f.label}<select name="${f.key}" ${req}>${
-      (f.required ? '' : '<option value="">(sin cambio)</option>') + f.options.map(o => `<option>${o}</option>`).join('')}</select></label>`;
-    if (f.input === 'combobox') return `<label>${f.label}<input name="${f.key}" list="dl-${f.key}" autocomplete="off" ${req}><datalist id="dl-${f.key}"></datalist><small class="hint" id="hint-${f.key}"></small></label>`;
-    if (f.input === 'checkbox') return `<label class="check"><input type="checkbox" name="${f.key}"> ${f.label}</label>`;
-    return `<label>${f.label}<input name="${f.key}" type="${f.input}" ${f.input === 'number' ? `step="any" inputmode="decimal" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''}` : ''} ${req}></label>`;
-  }).join('') + '<button type="submit">Guardar en Notion</button>';
-}
-
-let opts = {};
-const normJs = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-
-async function loadOptions() {
-  try { opts = await api('/options'); } catch { opts = {}; }
-  for (const f of fields.filter(f => f.input === 'combobox')) {
-    $('#dl-' + f.key).innerHTML = (opts[f.key] || []).map(o => `<option value="${esc(o)}">`).join('');
-    updateHint(f);
-  }
-}
-
-function updateHint(f) {
-  const v = $('#form').elements[f.key].value, hint = $('#hint-' + f.key);
-  if (!v.trim()) { hint.textContent = ''; return; }
-  const found = (opts[f.key] || []).some(o => normJs(o) === normJs(v));
-  hint.textContent = found ? 'Ya existe en Notion.' : 'Nueva: se va a crear al guardar.';
-}
-
-function fmt(f, v) {
-  if (f.input === 'date') {
-    const d = new Date(v.includes('T') ? v : v + 'T00:00:00');
-    return isNaN(d) ? v : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
-  if (f.input === 'number' && !f.percent && v !== '' && !isNaN(v)) return Number(v).toLocaleString('es-AR');
-  return v;
-}
-
-function card(j) {
-  const [first, ...rest] = fields;
-  const rows = [], notes = [];
-  let bar = '';
-  for (const f of rest) {
-    const v = j.values[f.key];
-    if (v === '' || v == null) continue;
-    if (f.percent) {
-      const n = Math.max(0, Math.min(100, parseInt(v) || 0));
-      bar = `<div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(f.label)}"><i style="width:${n}%"></i></div><div class="bar-label">${esc(f.label)}: ${n}%</div>`;
-    } else if (f.input === 'textarea') {
-      notes.push(`<p class="note"><small>${esc(f.label)}</small>${esc(v)}</p>`);
-    } else {
-      rows.push(`<div><dt>${esc(f.label)}</dt><dd>${esc(fmt(f, v))}</dd></div>`);
-    }
-  }
-  return `<article class="job">
-    <div class="job-head"><h3>${esc(j.values[first.key]) || 'Sin título'}</h3><a href="${j.url}" target="_blank" rel="noopener">Abrir en Notion</a></div>
-    ${bar}${rows.length ? `<dl class="rows">${rows.join('')}</dl>` : ''}${notes.join('')}
-  </article>`;
-}
-
-async function loadJobs() {
-  try {
-    const jobs = await api('/jobs');
-    $('#list').innerHTML = jobs.length ? jobs.map(card).join('')
-      : '<p>Todavía no hay trabajos. Registrá el primero arriba.</p>';
-  } catch (e) { $('#list').textContent = e.message; }
-}
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-
-$('#form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const btn = e.submitter, msg = $('#msg');
-  const body = {};
-  for (const f of fields) {
-    const el = e.target.elements[f.key];
-    body[f.key] = f.input === 'checkbox' ? el.checked : el.value;
-  }
-  btn.disabled = true; msg.className = ''; msg.textContent = 'Guardando…';
-  try {
-    await api('/jobs', { method: 'POST', body: JSON.stringify(body) });
-    msg.className = 'ok'; msg.textContent = 'Trabajo guardado.';
-    e.target.reset(); loadOptions(); loadJobs(); setOpen(false);
-  } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
-  btn.disabled = false;
-});
-
-$('#form').addEventListener('input', e => {
-  const f = fields.find(f => f.key === e.target.name && f.input === 'combobox');
-  if (f) updateHint(f);
-});
-
-function setOpen(open) {
-  $('#form').hidden = !open;
-  $('#toggle').setAttribute('aria-expanded', open);
-  try { localStorage.setItem('panelOpen', open ? '1' : '0'); } catch {}
-}
-$('#toggle').addEventListener('click', () => setOpen($('#form').hidden));
-let saved = null; try { saved = localStorage.getItem('panelOpen'); } catch {}
-setOpen(saved !== '0');
-
-(async () => { fields = await api('/config'); buildForm(); loadOptions(); loadJobs(); })();
-</script>
+<script type="module" src="/js/main.js"></script>
 </body>
 </html>

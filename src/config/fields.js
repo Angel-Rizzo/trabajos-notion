@@ -13,7 +13,7 @@ export const FIELDS = [
   { key: 'presupuesto', label: 'Presupuesto',       input: 'number',   notion: 'Presupuesto',   type: 'number' },
   { key: 'fecha_cita',  label: 'Fecha de cita',     input: 'date',     notion: 'Fecha de cita', type: 'date' },
   // percent: se carga de 0 a 100 y en Notion (Número con formato Porcentaje) se guarda de 0 a 1.
-  { key: 'estado',      label: 'Estado del trabajo (%)', input: 'number', notion: 'Estado del trbajo', type: 'number',
+  { key: 'estado',      label: 'Estado de trabajo (%)', input: 'number', notion: 'Estado de trabajo', type: 'number',
     percent: true, min: 0, max: 100 },
   { key: 'comentarios', label: 'Comentarios',       input: 'textarea', notion: 'Comentarios',   type: 'rich_text' },
 ];

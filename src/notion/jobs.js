@@ -2,6 +2,7 @@ import { env } from '../config/env.js';
 import { FIELDS, CREATED_BY } from '../config/fields.js';
 import { HttpError } from '../middleware/errors.js';
 import { notion } from './client.js';
+import { findOrCreateClient, getClients } from './clients.js';
 import { fromNotion, toNotion, norm } from './mappers.js';
 
 const MAX_TEXT = 2000; // límite de Notion por bloque de texto
@@ -16,17 +17,28 @@ export async function getOptions() {
   return out;
 }
 
-export async function listJobs() {
-  const data = await notion(`/databases/${env.jobsDb}/query`, {
-    method: 'POST',
-    body: { page_size: 20, sorts: [{ timestamp: 'created_time', direction: 'descending' }] },
-  });
+export async function listJobs(clienteId) {
+  const rf = FIELDS.find((f) => f.type === 'relation');
+  const body = { page_size: 100, sorts: [{ timestamp: 'created_time', direction: 'descending' }] };
+  if (clienteId) {
+    if (!rf || !/^[0-9a-f-]{32,36}$/i.test(clienteId)) throw new HttpError(400, 'Cliente inválido');
+    body.filter = { property: rf.notion, relation: { contains: clienteId } };
+  }
+  const [data, clients] = await Promise.all([
+    notion(`/databases/${env.jobsDb}/query`, { method: 'POST', body }),
+    rf ? getClients().catch(() => []) : [],
+  ]);
+  const nameById = new Map(clients.map((c) => [c.id, c.name]));
+
   return data.results.map((pg) => ({
     id: pg.id,
     url: pg.url,
     values: Object.fromEntries(
       FIELDS.map((f) => {
-        const v = fromNotion(pg.properties[f.notion]);
+        const p = pg.properties[f.notion];
+        if (f.type === 'relation')
+          return [f.key, (p?.relation || []).map((r) => nameById.get(r.id) ?? '').filter(Boolean).join(', ')];
+        const v = fromNotion(p);
         return [f.key, f.percent && v !== '' ? `${Math.round(v * 100)}%` : v];
       }),
     ),
@@ -37,6 +49,7 @@ export async function listJobs() {
 async function buildProperties(values) {
   const properties = {};
   let options = null;
+  let pendingClient = null;
 
   for (const f of FIELDS) {
     const raw = values[f.key];
@@ -59,6 +72,12 @@ async function buildProperties(values) {
       continue;
     }
 
+    if (f.type === 'relation') {
+      if (String(v).length > 200) throw new HttpError(400, `"${f.label}" es demasiado largo (máximo 200 caracteres)`);
+      pendingClient = { f, name: String(v) }; // se resuelve al final, cuando el resto ya está validado
+      continue;
+    }
+
     if (f.type === 'date' && Number.isNaN(Date.parse(v)))
       throw new HttpError(400, `"${f.label}" no es una fecha válida`);
 
@@ -73,6 +92,13 @@ async function buildProperties(values) {
     }
 
     properties[f.notion] = toNotion(f.type, v);
+  }
+
+  // Cliente: si existe lo usa; si no, lo crea en la BD Clientes (recién acá, para no dejar
+  // clientes sueltos si otro campo estaba mal)
+  if (pendingClient) {
+    const client = await findOrCreateClient(pendingClient.name);
+    properties[pendingClient.f.notion] = toNotion('relation', client.id);
   }
   return properties;
 }

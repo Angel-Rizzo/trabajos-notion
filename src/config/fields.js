@@ -16,6 +16,7 @@ export const FIELDS = [
   { key: 'estado',      label: 'Estado de trabajo (%)', input: 'number', notion: 'Estado de trabajo', type: 'number',
     percent: true, min: 0, max: 100 },
   { key: 'comentarios', label: 'Comentarios',       input: 'textarea', notion: 'Comentarios',   type: 'rich_text' },
+  { key: 'cliente', label: 'Cliente', input: 'relation', notion: 'Cliente', type: 'relation' },
 ];
 
 // Propiedad de Notion donde se guarda quién cargó el trabajo.

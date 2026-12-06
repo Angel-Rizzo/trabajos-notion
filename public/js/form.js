@@ -1,10 +1,13 @@
 import { api } from './api.js';
+import { getClientNames } from './clients.js';
 import { $, esc, norm } from './util.js';
 
 let fields = [];
 let opts = {};
 let bound = false;
 let onSaved = () => {};
+
+export const getOptionNames = (key) => opts[key] || [];
 
 export function setOpen(open) {
   $('#form').hidden = !open;
@@ -23,6 +26,8 @@ function fieldHtml(f) {
       }</select></label>`;
     case 'combobox':
       return `<label>${esc(f.label)}<input name="${f.key}" list="dl-${f.key}" autocomplete="off" maxlength="2000" ${req}><datalist id="dl-${f.key}"></datalist><small class="hint" id="hint-${f.key}"></small></label>`;
+    case 'relation':
+      return `<label>${esc(f.label)}<input name="${f.key}" list="dl-${f.key}" autocomplete="off" maxlength="200" ${req}><datalist id="dl-${f.key}" data-clients></datalist><small class="hint" id="hint-${f.key}"></small></label>`;
     case 'checkbox':
       return `<label class="check"><input type="checkbox" name="${f.key}"> ${esc(f.label)}</label>`;
     case 'number': {
@@ -38,8 +43,11 @@ function updateHint(f) {
   const v = $('#form').elements[f.key].value;
   const hint = $('#hint-' + f.key);
   if (!v.trim()) { hint.textContent = ''; return; }
-  const found = (opts[f.key] || []).some((o) => norm(o) === norm(v));
-  hint.textContent = found ? 'Ya existe en Notion.' : 'Nueva: se va a crear al guardar.';
+  const names = f.input === 'relation' ? getClientNames() : opts[f.key] || [];
+  const found = names.some((o) => norm(o) === norm(v));
+  hint.textContent = f.input === 'relation'
+    ? (found ? 'Cliente existente.' : 'Cliente nuevo: se va a crear al guardar.')
+    : (found ? 'Ya existe en Notion.' : 'Nueva: se va a crear al guardar.');
 }
 
 export async function loadOptions() {
@@ -57,7 +65,7 @@ function bindOnce() {
   $('#toggle').addEventListener('click', () => setOpen($('#form').hidden));
 
   $('#form').addEventListener('input', (e) => {
-    const f = fields.find((f) => f.key === e.target.name && f.input === 'combobox');
+    const f = fields.find((f) => f.key === e.target.name && ['combobox', 'relation'].includes(f.input));
     if (f) updateHint(f);
   });
 

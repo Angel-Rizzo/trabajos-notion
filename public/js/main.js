@@ -1,5 +1,6 @@
 import { api, setSessionLostHandler } from './api.js';
 import { logout, renderGoogleButton } from './auth.js';
+import { loadClients } from './clients.js';
 import { initForm, loadOptions } from './form.js';
 import { loadJobs, setJobFields } from './jobs.js';
 import { $ } from './util.js';
@@ -18,7 +19,9 @@ async function enterApp(user) {
   show('app');
   fields ??= await api('/config');
   setJobFields(fields);
-  initForm(fields, { onSaved: loadJobs });
+  initForm(fields, { onSaved: () => { loadJobs(); loadClients(); } });
+  $('.filters').hidden = !fields.some((f) => f.input === 'relation');
+  loadClients();
   loadOptions();
   loadJobs();
 }
@@ -36,6 +39,8 @@ $('#logout').addEventListener('click', async () => {
   try { await logout(); } catch {}
   enterLogin();
 });
+
+$('#filter-client').addEventListener('change', loadJobs);
 
 setSessionLostHandler((m) => enterLogin(m || 'Tu sesión terminó. Iniciá sesión de nuevo.'));
 

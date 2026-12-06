@@ -33,6 +33,10 @@ export async function listJobs(clienteId) {
   return data.results.map((pg) => ({
     id: pg.id,
     url: pg.url,
+    relations: Object.fromEntries(
+      FIELDS.filter((f) => f.type === 'relation')
+        .map((f) => [f.key, (pg.properties[f.notion]?.relation || []).map((r) => r.id)]),
+    ),
     values: Object.fromEntries(
       FIELDS.map((f) => {
         const p = pg.properties[f.notion];
@@ -45,19 +49,38 @@ export async function listJobs(clienteId) {
   }));
 }
 
-// Valida y arma las propiedades. Vacío o 0 => no se envía (no pisa lo que hay en Notion).
-async function buildProperties(values) {
+// Cómo se deja vacía cada propiedad de Notion (solo al editar)
+const CLEAR = {
+  rich_text: { rich_text: [] }, select: { select: null }, status: { status: null },
+  multi_select: { multi_select: [] }, date: { date: null }, number: { number: null },
+  url: { url: null }, email: { email: null }, phone_number: { phone_number: null },
+  relation: { relation: [] },
+};
+
+// Valida y arma las propiedades.
+//  - Al CREAR: vacío o 0 => no se envía (no pisa lo que hay en Notion).
+//  - Al EDITAR (partial): solo se procesan los campos enviados; vacío => se borra el dato
+//    y 0 => se guarda 0. Los campos que no se envían no se tocan.
+async function buildProperties(values, partial = false) {
   const properties = {};
   let options = null;
   let pendingClient = null;
 
   for (const f of FIELDS) {
+    if (partial && !(f.key in values)) continue;
     const raw = values[f.key];
     const v = typeof raw === 'string' ? raw.trim() : raw;
     const empty = v === undefined || v === null || v === '';
 
     if (f.required && empty) throw new HttpError(400, `Falta completar "${f.label}"`);
-    if (empty) continue;
+    if (empty) {
+      if (!partial) continue;
+      if (f.type === 'title') throw new HttpError(400, `"${f.label}" no puede quedar vacío`);
+      if (f.type === 'checkbox') { properties[f.notion] = { checkbox: false }; continue; }
+      if (!CLEAR[f.type]) throw new HttpError(400, `No se puede vaciar "${f.label}"`);
+      properties[f.notion] = CLEAR[f.type];
+      continue;
+    }
 
     if (['text', 'textarea', 'combobox', 'url'].includes(f.input) && String(v).length > MAX_TEXT)
       throw new HttpError(400, `"${f.label}" es demasiado largo (máximo ${MAX_TEXT} caracteres)`);
@@ -67,7 +90,7 @@ async function buildProperties(values) {
       if (!Number.isFinite(n)) throw new HttpError(400, `"${f.label}" debe ser un número`);
       if (n < 0) throw new HttpError(400, `"${f.label}" no puede ser negativo`);
       if (f.percent && n > 100) throw new HttpError(400, `"${f.label}" debe estar entre 0 y 100`);
-      if (n === 0) continue;
+      if (n === 0 && !partial) continue;
       properties[f.notion] = { number: f.percent ? n / 100 : n };
       continue;
     }
@@ -81,7 +104,7 @@ async function buildProperties(values) {
     if (f.type === 'date' && Number.isNaN(Date.parse(v)))
       throw new HttpError(400, `"${f.label}" no es una fecha válida`);
 
-    if (f.type === 'checkbox' && !v) continue;
+    if (f.type === 'checkbox' && !v && !partial) continue;
 
     if (f.input === 'combobox') {
       options ??= await getOptions().catch(() => ({}));
@@ -113,4 +136,24 @@ export async function createJob(values, user) {
     body: { parent: { database_id: env.jobsDb }, properties },
   });
   return { id: page.id, url: page.url };
+}
+
+const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+const sameId = (a, b) => String(a).replace(/-/g, '').toLowerCase() === String(b).replace(/-/g, '').toLowerCase();
+
+// Edita un trabajo existente. Solo cambia los campos que llegan en "values".
+export async function updateJob(id, values) {
+  if (!UUID.test(id)) throw new HttpError(400, 'Trabajo inválido');
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new HttpError(400, 'Datos inválidos');
+
+  // Solo se pueden editar páginas de la BD de trabajos (no cualquier página de Notion)
+  const page = await notion(`/pages/${id}`);
+  if (page.archived || !sameId(page.parent?.database_id ?? '', env.jobsDb))
+    throw new HttpError(404, 'Trabajo no encontrado');
+
+  const properties = await buildProperties(values, true);
+  if (!Object.keys(properties).length) throw new HttpError(400, 'No hay cambios para guardar');
+
+  await notion(`/pages/${id}`, { method: 'PATCH', body: { properties } });
+  return { id };
 }

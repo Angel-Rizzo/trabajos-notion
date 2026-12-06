@@ -102,10 +102,16 @@ if (typeof document.addEventListener === 'function') {
     const editBtn = e.target.closest?.('[data-edit]');
     if (editBtn && byId.has(editBtn.dataset.edit)) {
       const job = byId.get(editBtn.dataset.edit);
-      startEdit(job, fields, {
-        onCancel: () => { $('#detail-body').innerHTML = store.get(job.id); },
-        onSaved: () => { dlg.close(); loadJobs(); loadClients(); loadOptions(); },
-      });
+      try {
+        startEdit(job, fields, {
+          onCancel: () => { $('#detail-body').innerHTML = store.get(job.id); },
+          onSaved: () => { dlg.close(); loadJobs(); loadClients(); loadOptions(); },
+        });
+      } catch (err) {
+        // Si algo falla, que se vea en pantalla y en la consola (F12) en vez de no hacer nada
+        console.error('No se pudo abrir la edición:', err);
+        editBtn.insertAdjacentHTML('afterend', `<p class="err" role="alert">No se pudo abrir la edición: ${esc(err.message)}</p>`);
+      }
       return;
     }
     const tile = e.target.closest?.('.tile');

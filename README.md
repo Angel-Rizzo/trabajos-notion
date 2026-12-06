@@ -68,3 +68,18 @@ npm run dev      # http://localhost:3000
 ## Registrar quién cargó cada trabajo
 En `src/config/fields.js`, reemplazá `CREATED_BY = null` por
 `{ notion: 'CARGADO POR', type: 'rich_text' }` (creá antes esa propiedad en Notion).
+
+## Pruebas
+```
+npm test
+```
+Corre todas las pruebas de la carpeta `tests/` en unos segundos. No usan tu Notion real
+(se simula) ni necesitan tu `.env`, y Render las ignora (solo ejecuta `npm start`).
+
+- `mappers`, `session`, `users`: conversión de datos, sesión firmada y lista de autorizados.
+- `jobs`: crear, editar, listar, clientes y reglas de validación.
+- `api`: acceso a la API (sin sesión, sesión alterada, usuario dado de baja...).
+- `frontend`: que los archivos de `public/js` se importen bien entre sí y que las tarjetas se dibujen bien.
+
+Las pruebas leen tu `src/config/fields.js`: si le sacás un campo, las pruebas de ese campo se
+saltean solas. Si cambiás una regla a propósito, actualizá la prueba correspondiente.

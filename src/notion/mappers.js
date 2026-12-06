@@ -16,9 +16,19 @@ export function toNotion(type, v) {
     case 'url': return { url: v };
     case 'email': return { email: v };
     case 'phone_number': return { phone_number: v };
+    case 'relation': return { relation: [{ id: v }] };
     default: throw new Error(`Tipo de propiedad no soportado: ${type}`);
   }
 }
+
+// Valor simple de una fórmula o rollup (texto, número, booleano o fecha)
+const scalar = (o) => {
+  const v = o[o.type];
+  if (v == null) return '';
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if (typeof v === 'object') return v.start ?? '';
+  return v;
+};
 
 export function fromNotion(p) {
   if (!p) return '';
@@ -32,6 +42,19 @@ export function fromNotion(p) {
     case 'date': return p.date?.start ?? '';
     case 'number': return p.number ?? '';
     case 'checkbox': return p.checkbox ? 'Sí' : 'No';
-    default: return p[p.type] ?? '';
+    case 'relation': return p.relation.map((r) => r.id).join(',');
+    case 'formula': return scalar(p.formula);
+    case 'rollup':
+      return p.rollup.type === 'array'
+        ? p.rollup.array.map(fromNotion).filter((x) => x !== '').join(', ')
+        : scalar(p.rollup);
+    case 'people': return p.people.map((u) => u.name || '').filter(Boolean).join(', ');
+    case 'files': return p.files.map((f) => f.name).join(', ');
+    case 'unique_id': return `${p.unique_id.prefix ? p.unique_id.prefix + '-' : ''}${p.unique_id.number}`;
+    default: {
+      // email, url, phone_number, created_time... Si no es un valor simple, queda vacío (nunca "[object Object]")
+      const v = p[p.type];
+      return v == null || typeof v === 'object' ? '' : v;
+    }
   }
 }

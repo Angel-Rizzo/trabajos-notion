@@ -8,12 +8,14 @@
 // ─────────────────────────────────────────────────────────────
 export const FIELDS = [
   { key: 'nombre',      label: 'Nombre',            input: 'text',     required: true, notion: 'Nombre',      type: 'title' },
+  // relation: el cliente vive en otra BD de Notion (Clientes). Se elige de una lista.
+  { key: 'cliente',     label: 'Cliente',           input: 'relation', notion: 'Cliente',     type: 'relation' },
   // combobox: lista con las opciones existentes de Notion; si escribís una nueva, se crea.
   { key: 'direccion',   label: 'Dirección',         input: 'combobox', required: true, notion: 'Dirección',   type: 'select' },
   { key: 'presupuesto', label: 'Presupuesto',       input: 'number',   notion: 'Presupuesto',   type: 'number' },
   { key: 'fecha_cita',  label: 'Fecha de cita',     input: 'date',     notion: 'Fecha de cita', type: 'date' },
   // percent: se carga de 0 a 100 y en Notion (Número con formato Porcentaje) se guarda de 0 a 1.
-  { key: 'estado',      label: 'Estado de trabajo (%)', input: 'number', notion: 'Estado de trabajo', type: 'number',
+  { key: 'estado',      label: 'Estado del trabajo (%)', input: 'number', notion: 'Estado de trabajo', type: 'number',
     percent: true, min: 0, max: 100 },
   { key: 'comentarios', label: 'Comentarios',       input: 'textarea', notion: 'Comentarios',   type: 'rich_text' },
 ];

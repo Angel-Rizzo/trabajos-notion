@@ -1,8 +1,12 @@
 import { api } from './api.js';
+import { loadClients } from './clients.js';
+import { startEdit } from './edit.js';
+import { loadOptions } from './form.js';
 import { $, esc, norm } from './util.js';
 
 let fields = [];
 const store = new Map(); // id -> HTML del detalle (se muestra en el diálogo)
+const byId = new Map();  // id -> trabajo completo (para editarlo)
 export const setJobFields = (f) => { fields = f; };
 
 function fmt(f, v) {
@@ -32,7 +36,7 @@ export function renderJob(j) {
   const [first, ...rest] = fields;
   const title = j.values[first.key] || 'Sin título';
   const rows = [], notes = [];
-  let pct = null, address = '', money = '', moneyLabel = 'Presupuesto';
+  let pct = null, address = '', money = '', client = '', moneyLabel = 'Presupuesto';
 
   for (const f of rest) {
     const v = j.values[f.key];
@@ -43,6 +47,7 @@ export function renderJob(j) {
       notes.push(`<p class="note"><small>${esc(f.label)}</small>${esc(v)}</p>`);
     } else {
       if (isAddress(f)) address = String(v);
+      if (f.input === 'relation') client = String(v);
       if (isMoney(f)) money = fmt(f, v);
       rows.push(`<div><dt>${esc(f.label)}</dt><dd>${esc(fmt(f, v))}</dd></div>`);
     }
@@ -57,6 +62,7 @@ export function renderJob(j) {
   const tile = `<article class="job" data-stage="${stage}">
     <button type="button" class="tile" data-id="${esc(j.id)}" aria-haspopup="dialog">
       <span class="t-top"><span class="t-name">${esc(title)}</span>${badge}</span>
+      ${client ? `<span class="t-client">${esc(client)}</span>` : ''}
       ${address ? `<span class="t-addr">${esc(address)}</span>` : ''}
       <span class="t-money"><small>${esc(moneyLabel)}</small><b>${money ? esc(money) : '—'}</b></span>
     </button>
@@ -71,7 +77,7 @@ export function renderJob(j) {
     </header>
     ${bar}
     ${rows.length ? `<dl class="rows">${rows.join('')}</dl>` : ''}${notes.join('')}
-    <div class="actions">${mapBtn}<a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Abrir en Notion</a></div>
+    <div class="actions"><button type="button" data-edit="${esc(j.id)}">Editar</button>${mapBtn}<a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Abrir en Notion</a></div>
   </div>`;
 
   return { tile, detail };
@@ -79,11 +85,13 @@ export function renderJob(j) {
 
 export async function loadJobs() {
   try {
-    const jobs = await api('/jobs');
+    const cliente = $('#filter-client')?.value || '';
+    const jobs = await api('/jobs' + (cliente ? `?cliente=${encodeURIComponent(cliente)}` : ''));
     store.clear();
+    byId.clear();
     $('#list').innerHTML = jobs.length
-      ? jobs.map((j) => { const r = renderJob(j); store.set(j.id, r.detail); return r.tile; }).join('')
-      : '<p>Todavía no hay trabajos. Registrá el primero arriba.</p>';
+      ? jobs.map((j) => { const r = renderJob(j); store.set(j.id, r.detail); byId.set(j.id, j); return r.tile; }).join('')
+      : `<p>${cliente ? 'Ese cliente todavía no tiene trabajos.' : 'Todavía no hay trabajos. Registrá el primero arriba.'}</p>`;
   } catch (e) { $('#list').textContent = e.message; }
 }
 
@@ -91,6 +99,15 @@ export async function loadJobs() {
 if (typeof document.addEventListener === 'function') {
   document.addEventListener('click', (e) => {
     const dlg = $('#detail');
+    const editBtn = e.target.closest?.('[data-edit]');
+    if (editBtn && byId.has(editBtn.dataset.edit)) {
+      const job = byId.get(editBtn.dataset.edit);
+      startEdit(job, fields, {
+        onCancel: () => { $('#detail-body').innerHTML = store.get(job.id); },
+        onSaved: () => { dlg.close(); loadJobs(); loadClients(); loadOptions(); },
+      });
+      return;
+    }
     const tile = e.target.closest?.('.tile');
     if (tile && store.has(tile.dataset.id)) {
       $('#detail-body').innerHTML = store.get(tile.dataset.id);

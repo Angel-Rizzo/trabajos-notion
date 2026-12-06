@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import { FIELDS, USERS } from '../config/fields.js';
 import { notion } from './client.js';
+import { relatedDatabaseId } from './clients.js';
 
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -38,6 +39,13 @@ export async function checkConfig() {
         { name: USERS.emailProp }, { name: USERS.nameProp },
       ]),
     ];
+    if (FIELDS.some((f) => f.type === 'relation')) {
+      try {
+        await notion(`/databases/${await relatedDatabaseId()}`);
+      } catch {
+        problems.push('No se puede leer la BD relacionada de Cliente (Clientes). Conectale la integración desde el menú "..." > Conexiones.');
+      }
+    }
     if (problems.length) {
       console.warn('\n⚠ Revisá la configuración de campos:');
       problems.forEach((p) => console.warn(`  - ${p}`));

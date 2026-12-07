@@ -26,9 +26,9 @@ describe('crear un trabajo', () => {
     await rechazado(() => createJob({ nombre: 'x' }, {}), 400);
   });
 
-  it('vacío y 0 no se envían (no pisan lo que hay en Notion)', async () => {
+  it('vacío y 0 no se envían (no pisan lo que hay en Notion), salvo el monto pagado que arranca en 0', async () => {
     await createJob({ ...base, presupuesto: '0', estado: '0', comentarios: '', cliente: '' }, {});
-    assert.deepEqual(Object.keys(lastCreate()).sort(), [P('nombre'), P('direccion')].sort());
+    assert.deepEqual(Object.keys(lastCreate()).sort(), [P('nombre'), P('direccion'), ...(P('pagado') ? [P('pagado')] : [])].sort());
   });
 
   it('rechaza datos inválidos', { skip: sin('presupuesto') || sin('estado') || sin('fecha_cita') }, async () => {
@@ -38,6 +38,16 @@ describe('crear un trabajo', () => {
     await rechazado(() => createJob({ ...base, fecha_cita: 'no-es-fecha' }, {}), 400);
     await rechazado(() => createJob({ ...base, comentarios: 'x'.repeat(2001) }, {}), 400);
     assert.equal(fake.jobCreates().length, 0);
+  });
+
+  it('monto pagado: si no se carga, se guarda 0; un monto válido se guarda; negativo se rechaza', { skip: sin('pagado') }, async () => {
+    await createJob({ ...base }, {});
+    assert.deepEqual(lastCreate()[P('pagado')], { number: 0 });
+    await createJob({ ...base, pagado: '' }, {});
+    assert.deepEqual(lastCreate()[P('pagado')], { number: 0 });
+    await createJob({ ...base, pagado: '50000' }, {});
+    assert.deepEqual(lastCreate()[P('pagado')], { number: 50000 });
+    await rechazado(() => createJob({ ...base, pagado: '-1' }, {}), 400);
   });
 
   it('el porcentaje se guarda como fracción (70 -> 0.7)', { skip: sin('estado') }, async () => {
@@ -88,6 +98,13 @@ describe('editar un trabajo', () => {
   it('solo envía el campo que cambió', { skip: sin('presupuesto') }, async () => {
     await updateJob(JOB_ID, { presupuesto: '200000' });
     assert.deepEqual(lastPatch(), { [P('presupuesto')]: { number: 200000 } });
+  });
+
+  it('monto pagado: se puede corregir; si se vacía, vale 0 (nunca queda vacío)', { skip: sin('pagado') }, async () => {
+    await updateJob(JOB_ID, { pagado: '30000' });
+    assert.deepEqual(lastPatch(), { [P('pagado')]: { number: 30000 } });
+    await updateJob(JOB_ID, { pagado: '' });
+    assert.deepEqual(lastPatch(), { [P('pagado')]: { number: 0 } });
   });
 
   it('el avance puede volver a 0', { skip: sin('estado') }, async () => {

@@ -50,9 +50,9 @@ button.ghost{padding:6px 10px;background:none;border:1px solid var(--line);color
 .t-top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
 .t-client{font-size:.85rem;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .t-name,.t-addr{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.t-name{min-width:0;-webkit-line-clamp:3;font-weight:700;line-height:1.25}
+.t-name{min-width:0;-webkit-line-clamp:2;font-weight:700;line-height:1.25}
 .t-addr{-webkit-line-clamp:2;color:var(--mute);font-size:.85rem;line-height:1.3}
-.t-money{margin-top:auto}
+.t-money{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:6px;flex-wrap:wrap}
 .t-money small{display:block;font-size:.7rem;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .t-money b{font-size:1.15rem}
 .badge{font-weight:700;font-size:.8rem;padding:1px 8px;border:2px solid var(--stage);border-radius:999px;white-space:nowrap}
@@ -62,6 +62,10 @@ button.ghost{padding:6px 10px;background:none;border:1px solid var(--line);color
 /* Detalle (diálogo) */
 dialog{width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.55)}
+.dlg-nav{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.dlg-count{color:var(--mute);font-size:.9rem;white-space:nowrap}
+.nav-btn{min-height:44px;padding:0 12px;background:none;border:1px solid var(--line);color:var(--ink);font-weight:600}
+.nav-btn:disabled{opacity:.35;cursor:default}
 .dlg{padding:16px;border-left:6px solid var(--stage)}
 .dlg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .dlg-head h3{margin:0;font-size:1.15rem;overflow-wrap:anywhere}
@@ -86,3 +90,17 @@ a.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .edit-form h3{margin:0;font-size:1.15rem}
 .edit-form .dlg-sub{margin:-8px 0 0}
 .edit-form input:disabled,.edit-form textarea:disabled{opacity:.6}
+
+/* Estado de pago (colores distintos al del avance del trabajo) */
+[data-pay]{--pay:#8a97a3;--pay-ink:#1b2733}
+[data-pay="partial"],[data-pay="open"]{--pay:#3b82c4;--pay-ink:#fff}
+[data-pay="paid"]{--pay:#1f7a4d;--pay-ink:#fff}
+@media (prefers-color-scheme:dark){
+  [data-pay="partial"],[data-pay="open"]{--pay:#6aaee6;--pay-ink:#1b2733}
+  [data-pay="paid"]{--pay:#6fd3a0;--pay-ink:#1b2733}
+}
+.pay-chip{font-weight:700;font-size:.72rem;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--pay);color:var(--pay-ink)}
+.pay-box{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--pay);border-radius:6px}
+.pay-sum{margin:6px 0 0;font-size:.9rem}
+.pay-bar{margin-top:8px}
+.pay-bar i{background:var(--pay)}

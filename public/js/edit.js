@@ -8,6 +8,7 @@ function initial(f, job) {
   const v = job.values[f.key] ?? '';
   if (f.input === 'checkbox') return v === 'Sí';
   if (f.percent) return v === '' ? '' : String(parseInt(v) || 0);
+  if (f.payment || f.key === 'pagado') return v === '' ? '0' : String(v);
   if (f.input === 'date') return String(v).slice(0, 10);
   return String(v);
 }

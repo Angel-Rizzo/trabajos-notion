@@ -62,15 +62,17 @@ describe('módulos del servidor (src)', () => {
 describe('tarjetas (renderJob)', async () => {
   // El navegador no existe en las pruebas: se simula lo mínimo
   globalThis.document = { querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
-  const { renderJob, setJobFields } = await import(pathToFileURL(path.join(JS, 'jobs.js')).href);
-  setJobFields([
+  const { paymentOf, registerJobs, renderJob, setJobFields, showJob, stepJob } = await import(pathToFileURL(path.join(JS, 'jobs.js')).href);
+  const CAMPOS_COMPLETOS = [
     { key: 'nombre', label: 'Nombre', input: 'text' },
     { key: 'cliente', label: 'Cliente', input: 'relation' },
     { key: 'direccion', label: 'Dirección', input: 'combobox' },
     { key: 'presupuesto', label: 'Presupuesto', input: 'number' },
+    { key: 'pagado', label: 'Monto pagado', input: 'number', payment: true },
     { key: 'estado', label: 'Estado (%)', input: 'number', percent: true },
     { key: 'comentarios', label: 'Comentarios', input: 'textarea' },
-  ]);
+  ];
+  setJobFields(CAMPOS_COMPLETOS);
   const job = (values) => renderJob({ id: 'j1', url: 'https://notion.so/j1', relations: {}, values: { nombre: 'Techo', ...values } });
   const etapa = (estado) => job({ estado }).tile.match(/data-stage="(\w+)"/)[1];
 
@@ -108,5 +110,100 @@ describe('tarjetas (renderJob)', async () => {
     const { tile } = job({});
     assert.match(tile, /<b>—<\/b>/);
     assert.doesNotMatch(tile, /t-addr|t-client/);
+  });
+
+  it('estado de pago: compara lo pagado con el presupuesto', () => {
+    assert.equal(paymentOf(150000, '').status, 'none');
+    assert.equal(paymentOf(150000, 0).status, 'none');
+    assert.equal(paymentOf('', '').status, 'none');
+    const parcial = paymentOf(150000, 100000);
+    assert.equal(parcial.status, 'partial');
+    assert.equal(parcial.balance, 50000);
+    assert.equal(parcial.pct, 67);
+    assert.equal(paymentOf(150000, 150000).status, 'paid');
+    const demas = paymentOf(150000, 170000);
+    assert.equal(demas.status, 'paid');
+    assert.equal(demas.excess, 20000);
+    assert.equal(demas.balance, 0);
+    assert.equal(paymentOf('', 5000).status, 'open'); // hay pagos pero no hay presupuesto
+  });
+
+  it('la tarjeta muestra la etiqueta de pago', () => {
+    const chip = (v) => job(v).tile.match(/class="pay-chip" data-pay="(\w+)">([^<]+)</)?.slice(1).join('|');
+    assert.equal(chip({ presupuesto: 150000 }), 'none|Sin pagos');
+    assert.equal(chip({ presupuesto: 150000, pagado: 100000 }), 'partial|Parcial');
+    assert.equal(chip({ presupuesto: 150000, pagado: 150000 }), 'paid|Pagado');
+  });
+
+  it('el detalle muestra pagado, presupuesto y saldo (y no repite el monto como otro dato)', () => {
+    const { detail } = job({ presupuesto: 150000, pagado: 100000 });
+    assert.match(detail, /Pagado 100\.000 de 150\.000 · Saldo 50\.000/);
+    assert.doesNotMatch(detail, /<dt>Monto pagado<\/dt>/);
+    assert.match(job({ presupuesto: 150000, pagado: 170000 }).detail, /Pagado de más 20\.000/);
+    assert.match(job({ presupuesto: 150000 }).detail, /Pagado 0 de 150\.000 · Saldo 150\.000/);
+    assert.match(job({}).detail, /Pagado 0</);
+  });
+
+  it('sin columna de pago configurada, no aparece nada de pagos', () => {
+    const campos = [
+      { key: 'nombre', label: 'Nombre', input: 'text' },
+      { key: 'presupuesto', label: 'Presupuesto', input: 'number' },
+    ];
+    setJobFields(campos);
+    try {
+      const { tile, detail } = job({ presupuesto: 150000 });
+      assert.doesNotMatch(tile + detail, /pay-chip|pay-box/);
+    } finally {
+      setJobFields(CAMPOS_COMPLETOS);
+    }
+  });
+
+  describe('flechas para pasar de un trabajo a otro', () => {
+    // Un detalle falso donde se vuelca lo que se muestra
+    let cuerpo = '';
+    const dlg = { scrollTop: 5 };
+    globalThis.document.querySelector = (s) => (s === '#detail-body' ? { set innerHTML(v) { cuerpo = v; } } : s === '#detail' ? dlg : null);
+    const trabajos = ['a', 'b', 'c'].map((id) => ({ id, url: 'u', relations: {}, values: { nombre: 'Trabajo ' + id } }));
+    registerJobs(trabajos);
+
+    it('muestra la posición y habilita las flechas según corresponda', () => {
+      showJob('a');
+      assert.match(cuerpo, /1 de 3/);
+      assert.match(cuerpo, /data-nav="-1" disabled/);
+      assert.doesNotMatch(cuerpo, /data-nav="1" disabled/);
+      showJob('b');
+      assert.match(cuerpo, /2 de 3/);
+      assert.doesNotMatch(cuerpo, /disabled/);
+      showJob('c');
+      assert.match(cuerpo, /3 de 3/);
+      assert.match(cuerpo, /data-nav="1" disabled/);
+    });
+
+    it('siguiente y anterior recorren la lista en orden, sin pasarse de los extremos', () => {
+      showJob('a');
+      stepJob(-1);
+      assert.match(cuerpo, /Trabajo a/);
+      stepJob(1);
+      assert.match(cuerpo, /Trabajo b/);
+      stepJob(1);
+      assert.match(cuerpo, /Trabajo c/);
+      stepJob(1);
+      assert.match(cuerpo, /Trabajo c/);
+      stepJob(-1);
+      assert.match(cuerpo, /Trabajo b/);
+    });
+
+    it('al cambiar de trabajo, el detalle vuelve arriba', () => {
+      dlg.scrollTop = 200;
+      showJob('b');
+      assert.equal(dlg.scrollTop, 0);
+    });
+
+    it('un id que no está en la lista no cambia nada', () => {
+      showJob('b');
+      const antes = cuerpo;
+      showJob('no-existe');
+      assert.equal(cuerpo, antes);
+    });
   });
 });

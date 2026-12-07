@@ -32,7 +32,7 @@ function fieldHtml(f) {
       return `<label class="check"><input type="checkbox" name="${f.key}"> ${esc(f.label)}</label>`;
     case 'number': {
       const lim = `${f.min !== undefined ? `min="${f.min}"` : 'min="0"'} ${f.max !== undefined ? `max="${f.max}"` : ''}`;
-      return `<label>${esc(f.label)}<input name="${f.key}" type="number" step="any" inputmode="decimal" ${lim} ${req}></label>`;
+      return `<label>${esc(f.label)}<input name="${f.key}" type="number" step="any" inputmode="decimal" ${lim} ${f.payment || f.key === 'pagado' ? 'value="0"' : ''} ${req}></label>`;
     }
     default:
       return `<label>${esc(f.label)}<input name="${f.key}" type="${f.input}" ${f.input === 'text' ? 'maxlength="2000"' : ''} ${req}></label>`;

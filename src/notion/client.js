@@ -25,7 +25,8 @@ export async function notion(path, { method = 'GET', body } = {}, retry = true) 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // Los errores de Notion son útiles para el equipo (nombre de propiedad mal, etc.)
-    throw new HttpError(res.status >= 500 ? 502 : 400, data.message || 'Error al hablar con Notion');
+    const status = res.status === 404 ? 404 : res.status >= 500 ? 502 : 400;
+    throw new HttpError(status, data.message || 'Error al hablar con Notion');
   }
   return data;
 }

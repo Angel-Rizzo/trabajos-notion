@@ -5,6 +5,7 @@ import { notion } from './client.js';
 import { findOrCreateClient, getClients } from './clients.js';
 import { fromNotion, toNotion, norm } from './mappers.js';
 
+const isPay = (f) => f.payment || f.key === 'pagado'; // monto pagado: vacío se guarda como 0
 const MAX_TEXT = 2000; // límite de Notion por bloque de texto
 
 // Opciones actuales de cada select tipo combobox
@@ -74,6 +75,7 @@ async function buildProperties(values, partial = false) {
 
     if (f.required && empty) throw new HttpError(400, `Falta completar "${f.label}"`);
     if (empty) {
+      if (isPay(f)) { properties[f.notion] = { number: 0 }; continue; }
       if (!partial) continue;
       if (f.type === 'title') throw new HttpError(400, `"${f.label}" no puede quedar vacío`);
       if (f.type === 'checkbox') { properties[f.notion] = { checkbox: false }; continue; }
@@ -90,7 +92,7 @@ async function buildProperties(values, partial = false) {
       if (!Number.isFinite(n)) throw new HttpError(400, `"${f.label}" debe ser un número`);
       if (n < 0) throw new HttpError(400, `"${f.label}" no puede ser negativo`);
       if (f.percent && n > 100) throw new HttpError(400, `"${f.label}" debe estar entre 0 y 100`);
-      if (n === 0 && !partial) continue;
+      if (n === 0 && !partial && !isPay(f)) continue;
       properties[f.notion] = { number: f.percent ? n / 100 : n };
       continue;
     }
